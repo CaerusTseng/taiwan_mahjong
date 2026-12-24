@@ -1,0 +1,54 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### H2 local database (File Mode) ###
+data/
+*.mv.db
+*.trace.db
+
+### Logs ###
+logs/
+*.log
+
+### Local env / Secrets ###
+.env
+*.local.yml
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### OS generated files (macOS & Windows) ###
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+desktop.ini

@@ -1,0 +1,33 @@
+# 文字檔預設統一強制 LF 換行
+* text=auto eol=lf
+
+# 明確指定原始碼與設定檔
+*.java text eol=lf
+*.xml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.properties text eol=lf
+*.sql text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.sh text eol=lf
+
+# Maven Wrapper：Mac/Linux 用 LF，Windows 用 CRLF
+/mvnw text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二進位檔不做換行轉換
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.jar binary
+*.db binary
