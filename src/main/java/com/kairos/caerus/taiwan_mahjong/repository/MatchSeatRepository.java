@@ -16,4 +16,6 @@ public interface MatchSeatRepository extends JpaRepository<MatchSeat, Long> {
      * @return 座位清單（seatIndex 0~3）
      */
     List<MatchSeat> findBySessionIdOrderBySeatIndexAsc(Long sessionId);
+
+    List<MatchSeat> findBySessionId(Long sessionId);
 }

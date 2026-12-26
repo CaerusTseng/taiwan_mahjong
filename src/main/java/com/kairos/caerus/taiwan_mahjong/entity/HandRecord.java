@@ -60,6 +60,13 @@ public class HandRecord {
     private Integer diceTotal;
 
     /**
+     * 當把骰規（{@code 1~3}）。
+     */
+    @Builder.Default
+    @Column(name = "score_multiplier", nullable = false)
+    private Integer scoreMultiplier = 1;
+
+    /**
      * 結果類型：{@code WIN}（胡牌）、{@code SELF_DRAW}（自摸）、{@code DRAW}（流局）。
      */
     @Column(name = "result_type", nullable = false, length = 20)

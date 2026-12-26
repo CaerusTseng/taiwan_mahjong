@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>台灣麻將記帳板</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+<div class="max-w-4xl mx-auto p-4 md:p-6 space-y-5">
+
+    <!-- 頂部：牌局 ID 載入與狀態 -->
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div>
+            <h1 class="text-xl font-bold tracking-wide text-emerald-400">台灣麻將記帳板</h1>
+            <p id="statusSubtitle" class="text-sm text-slate-400 mt-0.5">尚未載入牌局</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <label class="text-sm text-slate-400" for="sessionIdInput">Session ID</label>
+            <input id="sessionIdInput" type="number" min="1" value="1"
+                   class="w-20 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm text-center focus:outline-none focus:border-emerald-500"/>
+            <button id="loadBtn"
+                    class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium transition">
+                載入
+            </button>
+        </div>
+    </header>
+
+    <!-- 訊息提示列 -->
+    <div id="alertBox" class="hidden rounded-xl px-4 py-3 text-sm border break-all"></div>
+
+    <!-- 開新牌局與座位分配 -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold text-slate-200">開新牌局（分配東南西北）</h2>
+            <button type="button" id="toggleCreateBtn" class="text-xs text-slate-400 hover:text-slate-200">
+                收合 / 展開
+            </button>
+        </div>
+
+        <div id="createSessionPanel" class="space-y-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="seatSelect0">東 (0)</label>
+                    <select id="seatSelect0" data-seat="0"
+                            class="seat-select w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="seatSelect1">南 (1)</label>
+                    <select id="seatSelect1" data-seat="1"
+                            class="seat-select w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="seatSelect2">西 (2)</label>
+                    <select id="seatSelect2" data-seat="2"
+                            class="seat-select w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"></select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="seatSelect3">北 (3)</label>
+                    <select id="seatSelect3" data-seat="3"
+                            class="seat-select w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"></select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="baseScoreInput">底分</label>
+                    <input id="baseScoreInput" type="number" min="0" value="100"
+                           class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"/>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="taiScoreInput">台分</label>
+                    <input id="taiScoreInput" type="number" min="0" value="20"
+                           class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"/>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="eastFeeTypeSelect">東錢類型</label>
+                    <select id="eastFeeTypeSelect"
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500">
+                        <option value="NONE">不收 (NONE)</option>
+                        <option value="SELF_DRAW">自摸抽東 (SELF_DRAW)</option>
+                        <option value="FIXED">每將固定 (FIXED)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs text-slate-400 mb-1" for="eastFeeAmountInput">東錢金額</label>
+                    <input id="eastFeeAmountInput" type="number" min="0" value="0"
+                           class="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"/>
+                </div>
+                <div class="flex items-end">
+                    <label class="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
+                        <input id="diceRuleCheck" type="checkbox" class="accent-emerald-500"/>
+                        啟用骰規
+                    </label>
+                </div>
+            </div>
+
+            <button type="button" id="createSessionBtn"
+                    class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-semibold transition">
+                開始新牌局
+            </button>
+        </div>
+    </section>
+
+    <!-- 桌況與 4 家總分 -->
+    <!--    <section class="grid grid-cols-2 md:grid-cols-4 gap-3" id="scoreCards"></section>-->
+
+    <!--    <section class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 rounded-xl px-4 py-2.5 text-sm">-->
+    <!--        <div class="flex flex-wrap items-center gap-4">-->
+    <!--            <span>風圈：<strong id="windText" class="text-amber-300">-</strong></span>-->
+    <!--            <span>莊家：<strong id="dealerText" class="text-amber-300">-</strong></span>-->
+    <!--            <span>連莊：<strong id="streakText" class="text-amber-300">-</strong></span>-->
+    <!--            <span>累計東錢：<strong id="eastFeeText" class="text-cyan-300">0</strong></span>-->
+    <!--        </div>-->
+    <!--        <div class="flex items-center gap-2">-->
+    <!--            <button id="undoBtn"-->
+    <!--                    class="px-3 py-1.5 rounded-lg bg-amber-600/90 hover:bg-amber-500 disabled:opacity-40 text-xs font-medium transition">-->
+    <!--                復原上一把 (Undo)-->
+    <!--            </button>-->
+    <!--            <button id="finishBtn"-->
+    <!--                    class="px-3 py-1.5 rounded-lg bg-rose-700/90 hover:bg-rose-600 disabled:opacity-40 text-xs font-medium transition">-->
+    <!--                結束牌局-->
+    <!--            </button>-->
+    <!--        </div>-->
+    <!--    </section>-->
+    <!-- 麻將桌版型（3x3 九宮格）：左上復原 / 上東 / 右上結束 / 左南 / 中間桌況 / 右北 / 下西 -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 md:p-6">
+        <div class="grid grid-cols-3 gap-3 items-stretch">
+
+            <!-- 左上：復原按鈕 -->
+            <div class="flex items-start justify-start">
+                <button id="undoBtn"
+                        class="px-3.5 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 disabled:opacity-40 text-xs font-semibold transition shadow">
+                    復原上一把
+                </button>
+            </div>
+
+            <!-- 正上：東 (0) -->
+            <div id="seatCard0"></div>
+
+            <!-- 右上：結束按鈕 -->
+            <div class="flex items-start justify-end">
+                <button id="finishBtn"
+                        class="px-3.5 py-2 rounded-xl bg-rose-700/90 hover:bg-rose-600 disabled:opacity-40 text-xs font-semibold transition shadow">
+                    結束牌局
+                </button>
+            </div>
+
+            <!-- 正左：南 (1) -->
+            <div id="seatCard1" class="flex flex-col justify-center"></div>
+
+            <!-- 正中：桌況資訊（風圈、莊家、連莊、累計東錢） -->
+            <div class="bg-emerald-950/40 border border-emerald-800/60 rounded-2xl p-3 md:p-4 flex flex-col items-center justify-center gap-1.5 text-sm shadow-inner">
+                <div class="text-slate-300">風：<strong id="windText" class="text-amber-300">-</strong></div>
+                <div class="text-slate-300">莊：<strong id="dealerText" class="text-amber-300">-</strong></div>
+                <div class="text-slate-300">連：<strong id="streakText" class="text-amber-300">-</strong></div>
+                <div class="text-slate-300">東：<strong id="eastFeeText" class="text-cyan-300">0</strong></div>
+            </div>
+
+            <!-- 正右：北 (3) -->
+            <div id="seatCard3" class="flex flex-col justify-center"></div>
+
+            <!-- 左下（留白） -->
+            <div></div>
+
+            <!-- 正下：西 (2) -->
+            <div id="seatCard2"></div>
+
+            <!-- 右下（留白） -->
+            <div></div>
+
+        </div>
+    </section>
+
+    <!-- 快速記帳表單 -->
+    <section id="recordPanel" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5 space-y-4">
+        <h2 class="text-base font-semibold text-slate-200">快速記帳</h2>
+
+        <!-- 結果類型 -->
+        <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-result="WIN"
+                    class="result-btn py-2 rounded-xl border border-slate-700 bg-slate-800 text-sm font-medium transition">
+                胡牌 (WIN)
+            </button>
+            <button type="button" data-result="SELF_DRAW"
+                    class="result-btn py-2 rounded-xl border border-slate-700 bg-slate-800 text-sm font-medium transition">
+                自摸 (SELF_DRAW)
+            </button>
+            <button type="button" data-result="DRAW"
+                    class="result-btn py-2 rounded-xl border border-slate-700 bg-slate-800 text-sm font-medium transition">
+                流局 (DRAW)
+            </button>
+        </div>
+
+        <!-- 座位選擇 -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="seatSelectors">
+            <div>
+                <label class="block text-xs text-slate-400 mb-1.5">贏家座位</label>
+                <div class="grid grid-cols-4 gap-2" id="winnerSeats"></div>
+            </div>
+            <div id="loserSeatWrapper">
+                <label class="block text-xs text-slate-400 mb-1.5">放槍者座位</label>
+                <div class="grid grid-cols-4 gap-2" id="loserSeats"></div>
+            </div>
+        </div>
+
+        <!-- 規則按鈕區 -->
+        <div id="rulesWrapper">
+            <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs text-slate-400">牌型規則（不含自動莊家/連莊台）</label>
+                <button type="button" id="clearRulesBtn" class="text-xs text-slate-400 hover:text-slate-200">清除勾選
+                </button>
+            </div>
+            <div class="flex flex-wrap gap-2" id="ruleChips"></div>
+        </div>
+
+        <!-- 選填：骰點與倍率 -->
+        <div class="grid grid-cols-3 gap-3 pt-1">
+            <div>
+                <label class="block text-xs text-slate-400 mb-1" for="diceInput">開門骰點 (3~18)</label>
+                <input id="diceInput" type="number" min="3" max="18" placeholder="選填"
+                       class="w-full px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"/>
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1" for="multiplierInput">倍率 (豹子可填 2)</label>
+                <input id="multiplierInput" type="number" min="1" value="1"
+                       class="w-full px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"/>
+            </div>
+            <div class="flex items-end">
+                <label class="flex items-center gap-2 text-xs text-slate-300 pb-2 cursor-pointer">
+                    <input id="advanceGameCheck" type="checkbox" checked class="accent-emerald-500"/>
+                    推進莊家 / 風圈
+                </label>
+            </div>
+        </div>
+
+        <button id="submitBtn"
+                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 font-semibold text-sm transition">
+            送出並結算本把
+        </button>
+    </section>
+
+    <!-- 歷史戰績表 -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 md:p-5">
+        <h2 class="text-base font-semibold text-slate-200 mb-3">歷史戰績</h2>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left border-collapse">
+                <thead>
+                <tr class="text-slate-400 border-b border-slate-800">
+                    <th class="py-2 pr-3">#</th>
+                    <th class="py-2 pr-3">風/莊</th>
+                    <th class="py-2 pr-3">結果</th>
+                    <th class="py-2 pr-3">台數</th>
+                    <th class="py-2 pr-3">規則</th>
+                    <th class="py-2 pr-3 text-center">東錢</th>
+                    <th class="py-2 pr-3 text-center">骰/倍</th>
+                    <th id="thSeat0" class="py-2 px-2 text-right">東(0)</th>
+                    <th id="thSeat1" class="py-2 px-2 text-right">南(1)</th>
+                    <th id="thSeat2" class="py-2 px-2 text-right">西(2)</th>
+                    <th id="thSeat3" class="py-2 pl-2 text-right">北(3)</th>
+                </tr>
+                </thead>
+                <tbody id="historyBody" class="divide-y divide-slate-800/70"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>

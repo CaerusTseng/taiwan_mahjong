@@ -3,6 +3,7 @@ package com.kairos.caerus.taiwan_mahjong.controller;
 import com.kairos.caerus.taiwan_mahjong.dto.RecordHandRequest;
 import com.kairos.caerus.taiwan_mahjong.dto.SessionSummaryResponse;
 import com.kairos.caerus.taiwan_mahjong.entity.HandRecord;
+import com.kairos.caerus.taiwan_mahjong.entity.MatchSession;
 import com.kairos.caerus.taiwan_mahjong.service.ScoringService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,7 @@ public class ScoringController {
     /**
      * 記錄並結算一把牌局（放槍 / 自摸 / 流局）。
      */
-    @PostMapping
+    @PostMapping("/hands")
     public ResponseEntity<HandRecord> recordHand(
             @PathVariable Long sessionId,
             @Valid @RequestBody RecordHandRequest request) {
@@ -44,7 +45,7 @@ public class ScoringController {
     /**
      * 復原（Undo）指定牌局的最後一把紀錄。
      */
-    @PostMapping("/undo")
+    @PostMapping("/hands/undo")
     public ResponseEntity<HandRecord> undoLastHand(@PathVariable Long sessionId) {
         HandRecord deletedRecord = scoringService.undoLastHand(sessionId);
         return ResponseEntity.ok(deletedRecord);
@@ -56,5 +57,13 @@ public class ScoringController {
     @GetMapping("/summary")
     public ResponseEntity<SessionSummaryResponse> getSessionSummary(@PathVariable Long sessionId) {
         return ResponseEntity.ok(scoringService.getSessionSummary(sessionId));
+    }
+
+    /**
+     * 結束指定牌局（狀態改為 FINISHED，之後不可再記帳）。
+     */
+    @PostMapping("/finish")
+    public ResponseEntity<MatchSession> finishSession(@PathVariable Long sessionId) {
+        return ResponseEntity.ok(scoringService.finishSession(sessionId));
     }
 }

@@ -20,6 +20,11 @@ public class SessionSummaryResponse {
     private Integer streakCount;
 
     /**
+     * 座位索引 (0~3) 對應的玩家名稱，例如 {0: "AA", 1: "BB", 2: "CC", 3: "DD"}。
+     */
+    private Map<Integer, String> seatNames;
+
+    /**
      * 4 家累計總輸贏（Key: seatIndex 0~3, Value: 累計淨輸贏金額）。
      */
     private Map<Integer, Integer> totalScores;
@@ -43,6 +48,7 @@ public class SessionSummaryResponse {
         private Integer dealerSeatIndex;
         private Integer streakCount;
         private Integer diceTotal;
+        private Integer scoreMultiplier;
         private String resultType;
         private Integer winnerSeatIndex;
         private Integer loserSeatIndex;

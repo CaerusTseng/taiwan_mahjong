@@ -1,5 +1,6 @@
 package com.kairos.caerus.taiwan_mahjong.service;
 
+import com.kairos.caerus.taiwan_mahjong.dto.CreateSessionRequest;
 import com.kairos.caerus.taiwan_mahjong.entity.MatchSeat;
 import com.kairos.caerus.taiwan_mahjong.entity.MatchSession;
 import com.kairos.caerus.taiwan_mahjong.entity.Player;
@@ -15,7 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 牌局管理服務：負責開新局、玩家建檔/查詢、查詢牌局狀態與各座位即時餘額。
@@ -28,6 +31,48 @@ public class MatchService {
     private final MatchSessionRepository matchSessionRepository;
     private final MatchSeatRepository matchSeatRepository;
     private final HandSettlementRepository handSettlementRepository;
+
+    @Transactional
+    public MatchSession createSession(CreateSessionRequest req) {
+        // 1. 檢查 4 個座位不可重複選到同一位玩家
+        Set<Long> uniquePlayerIds = new HashSet<>(req.getSeatPlayerIds());
+        if (uniquePlayerIds.size() != 4 || uniquePlayerIds.contains(null)) {
+            throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "4 個座位必須選擇 4 位不重複的玩家");
+        }
+
+        // 2. 確認玩家都存在
+        List<Player> players = playerRepository.findAllById(uniquePlayerIds);
+        if (players.size() != 4) {
+            throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "包含不存在的玩家 ID");
+        }
+
+        // 3. 建立空牌局（東風圈、座位 0 當莊、連 0）
+        MatchSession session = new MatchSession();
+        session.setBaseScore(req.getBaseScore());
+        session.setTaiScore(req.getTaiScore());
+        session.setRoundWind(0);
+        session.setDealerSeatIndex(0);
+        session.setStreakCount(0);
+        session.setEastFeeType(req.getEastFeeType());
+        session.setEastFeeAmount("NONE".equals(req.getEastFeeType()) ? 0 : req.getEastFeeAmount());
+        session.setDiceRuleEnabled(req.isDiceRuleEnabled());
+        session.setStatus("IN_PROGRESS");
+
+        MatchSession savedSession = matchSessionRepository.save(session);
+
+        // 4. 寫入 4 筆 match_seat
+        List<MatchSeat> seats = new ArrayList<>(4);
+        for (int seatIndex = 0; seatIndex < 4; seatIndex++) {
+            MatchSeat seat = new MatchSeat();
+            seat.setSessionId(savedSession.getId());
+            seat.setPlayerId(req.getSeatPlayerIds().get(seatIndex));
+            seat.setSeatIndex(seatIndex);
+            seats.add(seat);
+        }
+        matchSeatRepository.saveAll(seats);
+
+        return savedSession;
+    }
 
     /**
      * 取得或建立玩家。

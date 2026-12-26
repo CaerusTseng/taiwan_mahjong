@@ -78,6 +78,12 @@ public class MatchSession {
     private String status;
 
     /**
+     * 骰規啟用開關。
+     */
+    @Column(name = "dice_rule_enabled", nullable = false)
+    private Boolean diceRuleEnabled;
+
+    /**
      * 開局時間。
      */
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -85,6 +91,9 @@ public class MatchSession {
 
     @PrePersist
     protected void onCreate() {
+        if (this.diceRuleEnabled == null) {
+            this.diceRuleEnabled = false;
+        }
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
         }

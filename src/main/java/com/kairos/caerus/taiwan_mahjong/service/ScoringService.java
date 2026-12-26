@@ -1,16 +1,10 @@
 package com.kairos.caerus.taiwan_mahjong.service;
 
 import com.kairos.caerus.taiwan_mahjong.dto.SessionSummaryResponse;
-import com.kairos.caerus.taiwan_mahjong.entity.HandRecord;
-import com.kairos.caerus.taiwan_mahjong.entity.HandSettlement;
-import com.kairos.caerus.taiwan_mahjong.entity.MatchSession;
-import com.kairos.caerus.taiwan_mahjong.entity.TaiRule;
+import com.kairos.caerus.taiwan_mahjong.entity.*;
 import com.kairos.caerus.taiwan_mahjong.exception.BusinessException;
 import com.kairos.caerus.taiwan_mahjong.exception.ErrorCode;
-import com.kairos.caerus.taiwan_mahjong.repository.HandRecordRepository;
-import com.kairos.caerus.taiwan_mahjong.repository.HandSettlementRepository;
-import com.kairos.caerus.taiwan_mahjong.repository.MatchSessionRepository;
-import com.kairos.caerus.taiwan_mahjong.repository.TaiRuleRepository;
+import com.kairos.caerus.taiwan_mahjong.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -18,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 核心計台與結算引擎：負責規則互斥驗證、總台數計算、零和金額結算、
@@ -31,6 +26,9 @@ public class ScoringService {
     private final TaiRuleRepository taiRuleRepository;
     private final HandRecordRepository handRecordRepository;
     private final HandSettlementRepository handSettlementRepository;
+    private final MatchSeatRepository matchSeatRepository;
+    private final PlayerRepository playerRepository;
+
 
     /**
      * 驗證所選規則是否合法（包含：規則是否存在且啟用、同一 {@code mutex_group} 不可重複勾選）。
@@ -169,6 +167,9 @@ public class ScoringService {
             throw new BusinessException(ErrorCode.MATCH_ALREADY_FINISHED);
         }
 
+        // 確保倍率至少為 1（預設 1，如豹子為 2）
+        int effectiveMultiplier = Math.max(1, scoreMultiplier);
+
         // 2. 驗證 ruleCodes 並加總手動勾選的基礎台數 (baseRuleTai)
         List<TaiRule> rules = validateAndLoadRules(ruleCodes);
         int baseRuleTai = 0;
@@ -208,7 +209,7 @@ public class ScoringService {
                 int dealerBonusTai = calculateDealerBonusTai(dealerSeat, streakCount, winnerSeatIndex, loserSeatIndex);
                 totalTaiForRecord = baseRuleTai + dealerBonusTai;
 
-                int amount = calculatePairAmount(baseScore, taiScore, totalTaiForRecord, scoreMultiplier);
+                int amount = calculatePairAmount(baseScore, taiScore, totalTaiForRecord, effectiveMultiplier);
                 amountDeltas[winnerSeatIndex] += amount;
                 amountDeltas[loserSeatIndex] -= amount;
             }
@@ -227,7 +228,7 @@ public class ScoringService {
                     maxDealerBonus = Math.max(maxDealerBonus, dealerBonusTai);
 
                     int pairTotalTai = baseRuleTai + dealerBonusTai;
-                    int amount = calculatePairAmount(baseScore, taiScore, pairTotalTai, scoreMultiplier);
+                    int amount = calculatePairAmount(baseScore, taiScore, pairTotalTai, effectiveMultiplier);
                     amountDeltas[winnerSeatIndex] += amount;
                     amountDeltas[loser] -= amount;
                 }
@@ -250,7 +251,7 @@ public class ScoringService {
             throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "結算金額加總不為零：" + sum);
         }
 
-        // 6. 儲存 HandRecord（快照當下的風圈、莊家、連莊數、骰點、總台數、規則代碼與實際抽收東錢）
+        // 6. 儲存 HandRecord（快照當下的風圈、莊家、連莊數、骰點、當把倍率、總台數、規則代碼與實際抽收東錢）
         String selectedRulesStr = rules.stream()
                 .map(TaiRule::getCode)
                 .collect(java.util.stream.Collectors.joining(","));
@@ -262,6 +263,7 @@ public class ScoringService {
         record.setDealerSeatIndex(dealerSeat);
         record.setStreakCount(streakCount);
         record.setDiceTotal(diceTotal);
+        record.setScoreMultiplier(effectiveMultiplier); // 寫入當把倍率（如豹子為 2）
         record.setResultType(resultType);
         record.setWinnerSeatIndex(winnerSeatIndex);
         record.setLoserSeatIndex(loserSeatIndex);
@@ -376,7 +378,23 @@ public class ScoringService {
             totalScores.put(seat, 0);
         }
 
-        // 3. 撈出該局所有 HandRecord（由舊到新）
+        // 3. 取得座位名稱（提前到這裡，確保 0 把紀錄時也能回傳玩家名字）
+        Map<Integer, String> seatNames = new HashMap<>();
+        List<MatchSeat> seats = matchSeatRepository.findBySessionId(sessionId);
+        if (!seats.isEmpty()) {
+            Map<Long, String> playerMap = playerRepository.findAllById(
+                    seats.stream().map(MatchSeat::getPlayerId).toList()
+            ).stream().collect(Collectors.toMap(Player::getId, Player::getName));
+
+            for (MatchSeat seat : seats) {
+                seatNames.put(
+                        seat.getSeatIndex(),
+                        playerMap.getOrDefault(seat.getPlayerId(), "座位" + seat.getSeatIndex())
+                );
+            }
+        }
+
+        // 4. 撈出該局所有 HandRecord（由舊到新）
         List<HandRecord> records = handRecordRepository
                 .findBySessionIdOrderByHandNumberAscIdAsc(sessionId);
 
@@ -390,10 +408,11 @@ public class ScoringService {
                     .totalScores(totalScores)
                     .totalEastFee(0)
                     .hands(Collections.emptyList())
+                    .seatNames(seatNames)
                     .build();
         }
 
-        // 4. 一次撈出所有相關的 HandSettlement，避免迴圈內逐筆查 DB (N+1)
+        // 5. 一次撈出所有相關的 HandSettlement，避免迴圈內逐筆查 DB (N+1)
         List<Long> handIds = records.stream().map(HandRecord::getId).toList();
         List<HandSettlement> allSettlements = handSettlementRepository.findByHandIdIn(handIds);
 
@@ -405,7 +424,7 @@ public class ScoringService {
                     .add(s);
         }
 
-        // 5. 彙整每一把紀錄與 4 家總輸贏、總東錢
+        // 6. 彙整每一把紀錄與 4 家總輸贏、總東錢
         int totalEastFee = 0;
         List<SessionSummaryResponse.HandHistoryItem> historyItems = new ArrayList<>(records.size());
 
@@ -430,6 +449,7 @@ public class ScoringService {
                     .dealerSeatIndex(record.getDealerSeatIndex())
                     .streakCount(record.getStreakCount())
                     .diceTotal(record.getDiceTotal())
+                    .scoreMultiplier(record.getScoreMultiplier() == null ? 1 : record.getScoreMultiplier()) // 👈 補上這一行
                     .resultType(record.getResultType())
                     .winnerSeatIndex(record.getWinnerSeatIndex())
                     .loserSeatIndex(record.getLoserSeatIndex())
@@ -449,6 +469,28 @@ public class ScoringService {
                 .totalScores(totalScores)
                 .totalEastFee(totalEastFee)
                 .hands(historyItems)
+                .seatNames(seatNames)
                 .build();
+    }
+
+    /**
+     * 結束指定牌局，將狀態從 {@code IN_PROGRESS} 更新為 {@code FINISHED}。
+     * <p>結束後該牌局將不可再新增胡牌／流局紀錄或進行結算變更。</p>
+     *
+     * @param sessionId 牌局 ID
+     * @return 更新狀態後的 {@link MatchSession}
+     * @throws BusinessException 若查無牌局或牌局已結束
+     */
+    @Transactional
+    public MatchSession finishSession(Long sessionId) {
+        MatchSession session = matchSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MATCH_NOT_FOUND));
+
+        if (!"IN_PROGRESS".equals(session.getStatus())) {
+            throw new BusinessException(ErrorCode.MATCH_ALREADY_FINISHED);
+        }
+
+        session.setStatus("FINISHED");
+        return matchSessionRepository.save(session);
     }
 }
