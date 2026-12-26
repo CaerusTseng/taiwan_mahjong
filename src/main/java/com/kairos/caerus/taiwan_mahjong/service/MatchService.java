@@ -3,6 +3,8 @@ package com.kairos.caerus.taiwan_mahjong.service;
 import com.kairos.caerus.taiwan_mahjong.entity.MatchSeat;
 import com.kairos.caerus.taiwan_mahjong.entity.MatchSession;
 import com.kairos.caerus.taiwan_mahjong.entity.Player;
+import com.kairos.caerus.taiwan_mahjong.exception.BusinessException;
+import com.kairos.caerus.taiwan_mahjong.exception.ErrorCode;
 import com.kairos.caerus.taiwan_mahjong.repository.HandSettlementRepository;
 import com.kairos.caerus.taiwan_mahjong.repository.MatchSeatRepository;
 import com.kairos.caerus.taiwan_mahjong.repository.MatchSessionRepository;
@@ -12,7 +14,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 牌局管理服務：負責開新局、玩家建檔/查詢、查詢牌局狀態與各座位即時餘額。
@@ -32,13 +35,12 @@ public class MatchService {
      *
      * @param name 玩家名稱／綽號（不可為空白）
      * @return 對應的 {@link Player}
-     * @throws IllegalArgumentException 若名稱為 null 或空白
+     * @throws BusinessException 若名稱為 null 或空白
      */
     @Transactional
     public Player getOrCreatePlayer(String name) {
-
         if (StringUtils.isBlank(name)) {
-            throw new IllegalArgumentException("玩家名稱不可為空白");
+            throw new BusinessException(ErrorCode.PLAYER_NAME_BLANK);
         }
 
         String trimmedName = StringUtils.trim(name);
@@ -60,7 +62,7 @@ public class MatchService {
      * @param eastFeeType   東錢類型：{@code NONE}、{@code SELF_DRAW}、{@code FIXED}
      * @param eastFeeAmount 東錢金額（必須 >= 0）
      * @return 建立完成的 {@link MatchSession}
-     * @throws IllegalArgumentException 若玩家數量不是 4 人、有重複玩家或金額為負數
+     * @throws BusinessException 若玩家數量不是 4 人、有重複玩家或金額為負數
      */
     @Transactional
     public MatchSession startNewMatch(int baseScore,
@@ -68,23 +70,22 @@ public class MatchService {
                                       List<String> playerNames,
                                       String eastFeeType,
                                       int eastFeeAmount) {
-
         // 1-1. 檢核金額與人數
         if (baseScore < 0 || taiScore < 0 || eastFeeAmount < 0) {
-            throw new IllegalArgumentException("底 / 台 / 東 金額不可小於 0");
+            throw new BusinessException(ErrorCode.INVALID_SCORE_AMOUNT);
         }
         if (playerNames == null || playerNames.size() != 4) {
-            throw new IllegalArgumentException("玩家數量應為四人");
+            throw new BusinessException(ErrorCode.INVALID_PLAYER_COUNT);
         }
 
-        // 1-2. 先取得/建立 4 位玩家（內部已做 isBlank 檢核與 trim），並用 Set 檢查是否重複
+        // 1-2. 先取得/建立 4 位玩家（內部已做 isBlank 檢核與 trim），並檢查是否重複
         List<Player> players = playerNames.stream()
                 .map(this::getOrCreatePlayer)
                 .toList();
 
         long uniqueCount = players.stream().map(Player::getId).distinct().count();
         if (uniqueCount != 4) {
-            throw new IllegalArgumentException("四位玩家不可重複");
+            throw new BusinessException(ErrorCode.DUPLICATE_PLAYER);
         }
 
         // 2. 建立 MatchSession（初始 index 0 為東家起莊）
@@ -119,13 +120,16 @@ public class MatchService {
      *
      * @param sessionId 牌局 ID
      * @return {@link MatchSession}
-     * @throws IllegalArgumentException 若牌局不存在
+     * @throws BusinessException 若 {@code sessionId} 為 null 或查無此牌局
      */
     @Transactional(readOnly = true)
     public MatchSession getSession(Long sessionId) {
-
+        if (sessionId == null) {
+            throw new BusinessException(ErrorCode.INVALID_ARGUMENT);
+        }
         return matchSessionRepository.findById(sessionId)
-                .orElseThrow(() -> new IllegalArgumentException("查無此牌局資料"));
+                .orElseThrow(() -> new BusinessException(
+                        ErrorCode.MATCH_NOT_FOUND, "查無此牌局，ID: " + sessionId));
     }
 
     /**
@@ -133,37 +137,35 @@ public class MatchService {
      *
      * @param sessionId 牌局 ID
      * @return 4 筆座位清單
+     * @throws BusinessException 若 {@code sessionId} 為 null 或查無此牌局的座位資料
      */
     @Transactional(readOnly = true)
     public List<MatchSeat> getSeats(Long sessionId) {
-
         if (sessionId == null) {
-            throw new IllegalArgumentException("牌局 ID 不可為 null");
+            throw new BusinessException(ErrorCode.INVALID_ARGUMENT);
         }
         List<MatchSeat> seats = matchSeatRepository.findBySessionIdOrderBySeatIndexAsc(sessionId);
         if (seats.isEmpty()) {
-            throw new IllegalArgumentException("查無此牌局的座位資料");
+            throw new BusinessException(
+                    ErrorCode.MATCH_NOT_FOUND, "查無此牌局，ID: " + sessionId);
         }
         return seats;
     }
 
     /**
      * 查詢指定牌局各座位的即時淨輸贏（不含東錢）。
+     * <p>剛開局尚無結算紀錄時會回傳空清單。</p>
      *
      * @param sessionId 牌局 ID
      * @return 每列依序為 {@code [seatIndex, playerName, netAmount]}
+     * @throws BusinessException 若 {@code sessionId} 為 null
      */
     @Transactional(readOnly = true)
     public List<Object[]> getSeatBalances(Long sessionId) {
-
         if (sessionId == null) {
-            throw new IllegalArgumentException("牌局 ID 不可為 null");
+            throw new BusinessException(ErrorCode.INVALID_ARGUMENT);
         }
-        List<Object[]> objects = handSettlementRepository.findSeatBalancesBySessionId(sessionId);
-        if (objects.isEmpty()) {
-            throw new IllegalArgumentException("查無此牌局的結算資料");
-        }
-        return objects;
+        return handSettlementRepository.findSeatBalancesBySessionId(sessionId);
     }
 
     /**
@@ -171,22 +173,16 @@ public class MatchService {
      *
      * @param sessionId 牌局 ID
      * @return 更新後的 {@link MatchSession}
+     * @throws BusinessException 若 {@code sessionId} 為 null、查無此牌局或牌局已結束
      */
     @Transactional
     public MatchSession finishMatch(Long sessionId) {
-
-        if (sessionId == null) {
-            throw new IllegalArgumentException("牌局 ID 不可為 null");
-        }
-
         MatchSession matchSession = getSession(sessionId);
 
         if ("IN_PROGRESS".equals(matchSession.getStatus())) {
             matchSession.setStatus("FINISHED");
-            matchSessionRepository.save(matchSession);
-            return matchSession;
-        } else {
-            throw new IllegalArgumentException("牌局已結束");
+            return matchSessionRepository.save(matchSession);
         }
+        throw new BusinessException(ErrorCode.MATCH_ALREADY_FINISHED);
     }
 }
