@@ -45,4 +45,13 @@ public interface HandSettlementRepository extends JpaRepository<HandSettlement, 
         ORDER BY ms.seat_index
         """, nativeQuery = true)
     List<Object[]> findSeatBalancesBySessionId(@Param("sessionId") Long sessionId);
+
+    /**
+     * 依據多筆牌局紀錄 ID 批次查詢對應的結算明細。
+     * <p>用於彙整戰績與歷史紀錄時一次撈取資料，避免逐筆查詢產生 N+1 問題。</p>
+     *
+     * @param handIds 牌局紀錄 ID 清單（{@code hand_record.id}）
+     * @return 符合條件的 {@link HandSettlement} 結算明細清單；若無對應資料則回傳空清單
+     */
+    List<HandSettlement> findByHandIdIn(List<Long> handIds);
 }

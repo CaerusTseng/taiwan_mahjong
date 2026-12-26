@@ -1,5 +1,6 @@
 package com.kairos.caerus.taiwan_mahjong.service;
 
+import com.kairos.caerus.taiwan_mahjong.dto.SessionSummaryResponse;
 import com.kairos.caerus.taiwan_mahjong.entity.HandRecord;
 import com.kairos.caerus.taiwan_mahjong.entity.HandSettlement;
 import com.kairos.caerus.taiwan_mahjong.entity.MatchSession;
@@ -191,53 +192,53 @@ public class ScoringService {
         int totalTaiForRecord = baseRuleTai;
         int eastFeeCharged = 0; // 本把實際抽收的東錢快照（僅自摸時依開局設定帶入）
 
-        if ("DRAW".equals(resultType)) {
-            // 流局：無人贏錢，4 家變動皆為 0，不抽東錢
-            totalTaiForRecord = 0;
-
-        } else if ("WIN".equals(resultType)) {
-            // 放槍（胡牌）：檢查贏家、輸家座位合法且不能同一人
-            if (winnerSeatIndex == null || loserSeatIndex == null
-                    || winnerSeatIndex < 0 || winnerSeatIndex > 3
-                    || loserSeatIndex < 0 || loserSeatIndex > 3
-                    || winnerSeatIndex.equals(loserSeatIndex)) {
-                throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "胡牌時贏家與放槍者座位不合法");
-            }
-
-            int dealerBonusTai = calculateDealerBonusTai(dealerSeat, streakCount, winnerSeatIndex, loserSeatIndex);
-            totalTaiForRecord = baseRuleTai + dealerBonusTai;
-
-            int amount = calculatePairAmount(baseScore, taiScore, totalTaiForRecord, scoreMultiplier);
-            amountDeltas[winnerSeatIndex] += amount;
-            amountDeltas[loserSeatIndex] -= amount;
-
-        } else if ("SELF_DRAW".equals(resultType)) {
-            // 自摸：檢查贏家座位合法
-            if (winnerSeatIndex == null || winnerSeatIndex < 0 || winnerSeatIndex > 3) {
-                throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "自摸時贏家座位不合法");
-            }
-
-            int maxDealerBonus = 0;
-            for (int loser = 0; loser < 4; loser++) {
-                if (loser == winnerSeatIndex) {
-                    continue;
+        switch (resultType) {
+            case "DRAW" ->
+                // 流局：無人贏錢，4 家變動皆為 0，不抽東錢
+                    totalTaiForRecord = 0;
+            case "WIN" -> {
+                // 放槍（胡牌）：檢查贏家、輸家座位合法且不能同一人
+                if (winnerSeatIndex == null || loserSeatIndex == null
+                        || winnerSeatIndex < 0 || winnerSeatIndex > 3
+                        || loserSeatIndex < 0 || loserSeatIndex > 3
+                        || winnerSeatIndex.equals(loserSeatIndex)) {
+                    throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "胡牌時贏家與放槍者座位不合法");
                 }
-                int dealerBonusTai = calculateDealerBonusTai(dealerSeat, streakCount, winnerSeatIndex, loser);
-                maxDealerBonus = Math.max(maxDealerBonus, dealerBonusTai);
 
-                int pairTotalTai = baseRuleTai + dealerBonusTai;
-                int amount = calculatePairAmount(baseScore, taiScore, pairTotalTai, scoreMultiplier);
+                int dealerBonusTai = calculateDealerBonusTai(dealerSeat, streakCount, winnerSeatIndex, loserSeatIndex);
+                totalTaiForRecord = baseRuleTai + dealerBonusTai;
+
+                int amount = calculatePairAmount(baseScore, taiScore, totalTaiForRecord, scoreMultiplier);
                 amountDeltas[winnerSeatIndex] += amount;
-                amountDeltas[loser] -= amount;
+                amountDeltas[loserSeatIndex] -= amount;
             }
-            // 紀錄上以該把最高台數（含莊家/連莊加成）留存
-            totalTaiForRecord = baseRuleTai + maxDealerBonus;
+            case "SELF_DRAW" -> {
+                // 自摸：檢查贏家座位合法
+                if (winnerSeatIndex == null || winnerSeatIndex < 0 || winnerSeatIndex > 3) {
+                    throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "自摸時贏家座位不合法");
+                }
 
-            // 自摸時依開局設定帶入實際抽收的東錢（單獨記錄於 HandRecord，不影響下方 4 家輸贏零和驗證）
-            eastFeeCharged = Math.max(0, currentSession.getEastFeeAmount());
+                int maxDealerBonus = 0;
+                for (int loser = 0; loser < 4; loser++) {
+                    if (loser == winnerSeatIndex) {
+                        continue;
+                    }
+                    int dealerBonusTai = calculateDealerBonusTai(dealerSeat, streakCount, winnerSeatIndex, loser);
+                    maxDealerBonus = Math.max(maxDealerBonus, dealerBonusTai);
 
-        } else {
-            throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "不支援的結果類型：" + resultType);
+                    int pairTotalTai = baseRuleTai + dealerBonusTai;
+                    int amount = calculatePairAmount(baseScore, taiScore, pairTotalTai, scoreMultiplier);
+                    amountDeltas[winnerSeatIndex] += amount;
+                    amountDeltas[loser] -= amount;
+                }
+                // 紀錄上以該把最高台數（含莊家/連莊加成）留存
+                totalTaiForRecord = baseRuleTai + maxDealerBonus;
+
+                // 自摸時依開局設定帶入實際抽收的東錢（單獨記錄於 HandRecord，不影響下方 4 家輸贏零和驗證）
+                eastFeeCharged = Math.max(0, currentSession.getEastFeeAmount());
+            }
+            case null, default ->
+                    throw new BusinessException(ErrorCode.INVALID_ARGUMENT, "不支援的結果類型：" + resultType);
         }
 
         // 5. 零和防呆：4 家牌局輸贏金額變動加總必須為 0
@@ -355,5 +356,99 @@ public class ScoringService {
         handRecordRepository.delete(lastHand);
 
         return lastHand;
+    }
+
+    /**
+     * 查詢指定牌局的 4 家累計總輸贏、總東錢與完整歷史紀錄。
+     *
+     * @param sessionId 牌局 ID
+     * @return {@link SessionSummaryResponse}
+     */
+    @Transactional(readOnly = true)
+    public SessionSummaryResponse getSessionSummary(Long sessionId) {
+        // 1. 取得牌局主檔
+        MatchSession session = matchSessionRepository.findById(sessionId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MATCH_NOT_FOUND));
+
+        // 2. 初始化 4 家累計總輸贏（確保即使 0 把紀錄也都會有 0~3 這 4 個座位）
+        Map<Integer, Integer> totalScores = new LinkedHashMap<>();
+        for (int seat = 0; seat < 4; seat++) {
+            totalScores.put(seat, 0);
+        }
+
+        // 3. 撈出該局所有 HandRecord（由舊到新）
+        List<HandRecord> records = handRecordRepository
+                .findBySessionIdOrderByHandNumberAscIdAsc(sessionId);
+
+        if (records.isEmpty()) {
+            return SessionSummaryResponse.builder()
+                    .sessionId(session.getId())
+                    .status(session.getStatus())
+                    .roundWind(session.getRoundWind())
+                    .dealerSeatIndex(session.getDealerSeatIndex())
+                    .streakCount(session.getStreakCount())
+                    .totalScores(totalScores)
+                    .totalEastFee(0)
+                    .hands(Collections.emptyList())
+                    .build();
+        }
+
+        // 4. 一次撈出所有相關的 HandSettlement，避免迴圈內逐筆查 DB (N+1)
+        List<Long> handIds = records.stream().map(HandRecord::getId).toList();
+        List<HandSettlement> allSettlements = handSettlementRepository.findByHandIdIn(handIds);
+
+        // 依 handId 分組
+        Map<Long, List<HandSettlement>> settlementsByHandId = new HashMap<>();
+        for (HandSettlement s : allSettlements) {
+            settlementsByHandId
+                    .computeIfAbsent(s.getHandId(), k -> new ArrayList<>())
+                    .add(s);
+        }
+
+        // 5. 彙整每一把紀錄與 4 家總輸贏、總東錢
+        int totalEastFee = 0;
+        List<SessionSummaryResponse.HandHistoryItem> historyItems = new ArrayList<>(records.size());
+
+        for (HandRecord record : records) {
+            totalEastFee += record.getEastFeeCharged() == null ? 0 : record.getEastFeeCharged();
+
+            Map<Integer, Integer> seatDeltas = new LinkedHashMap<>();
+            for (int seat = 0; seat < 4; seat++) {
+                seatDeltas.put(seat, 0);
+            }
+
+            List<HandSettlement> handSettlements = settlementsByHandId.getOrDefault(record.getId(), Collections.emptyList());
+            for (HandSettlement s : handSettlements) {
+                seatDeltas.put(s.getSeatIndex(), s.getAmountDelta());
+                totalScores.put(s.getSeatIndex(), totalScores.get(s.getSeatIndex()) + s.getAmountDelta());
+            }
+
+            historyItems.add(SessionSummaryResponse.HandHistoryItem.builder()
+                    .handId(record.getId())
+                    .handNumber(record.getHandNumber())
+                    .roundWind(record.getRoundWind())
+                    .dealerSeatIndex(record.getDealerSeatIndex())
+                    .streakCount(record.getStreakCount())
+                    .diceTotal(record.getDiceTotal())
+                    .resultType(record.getResultType())
+                    .winnerSeatIndex(record.getWinnerSeatIndex())
+                    .loserSeatIndex(record.getLoserSeatIndex())
+                    .totalTai(record.getTotalTai())
+                    .selectedRules(record.getSelectedRules())
+                    .eastFeeCharged(record.getEastFeeCharged())
+                    .seatDeltas(seatDeltas)
+                    .build());
+        }
+
+        return SessionSummaryResponse.builder()
+                .sessionId(session.getId())
+                .status(session.getStatus())
+                .roundWind(session.getRoundWind())
+                .dealerSeatIndex(session.getDealerSeatIndex())
+                .streakCount(session.getStreakCount())
+                .totalScores(totalScores)
+                .totalEastFee(totalEastFee)
+                .hands(historyItems)
+                .build();
     }
 }

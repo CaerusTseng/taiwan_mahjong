@@ -19,6 +19,14 @@ public interface HandRecordRepository extends JpaRepository<HandRecord, Long> {
     List<HandRecord> findBySessionIdOrderByHandNumberDescIdDesc(Long sessionId);
 
     /**
+     * 查詢指定牌局的所有紀錄（依把數與 ID 正序排列）。
+     *
+     * @param sessionId 牌局 ID
+     * @return 歷史紀錄清單
+     */
+    List<HandRecord> findBySessionIdOrderByHandNumberAscIdAsc(Long sessionId);
+
+    /**
      * 取得指定牌局最新一筆紀錄（常用於復原 Undo 或判斷下一把編號）。
      *
      * @param sessionId 牌局 ID
